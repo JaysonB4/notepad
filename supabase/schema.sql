@@ -8,8 +8,14 @@ create table if not exists public.notes (
   title       text not null default '',
   plain_text  text not null default '',
   content     jsonb,
-  updated_at  timestamptz not null default now()
+  updated_at  timestamptz not null default now(),
+  folder      text not null default '',
+  pinned      boolean not null default false
 );
+
+-- Added after the first release. "if not exists" keeps this safe on an existing table.
+alter table public.notes add column if not exists folder text not null default '';
+alter table public.notes add column if not exists pinned boolean not null default false;
 
 -- Size limits so one account can't fill the database with huge notes.
 -- Drop-then-add keeps this safe to re-run on an existing table.
@@ -20,6 +26,10 @@ alter table public.notes add constraint notes_title_len
 alter table public.notes drop constraint if exists notes_text_len;
 alter table public.notes add constraint notes_text_len
   check (char_length(plain_text) <= 200000);
+
+alter table public.notes drop constraint if exists notes_folder_len;
+alter table public.notes add constraint notes_folder_len
+  check (char_length(folder) <= 40);
 
 alter table public.notes drop constraint if exists notes_content_len;
 alter table public.notes add constraint notes_content_len

@@ -5,7 +5,27 @@ import type { Editor } from "@tiptap/react";
 import AccountButton from "./AccountButton";
 import TableInsertPopover from "./TableInsertPopover";
 import ThemeToggle from "./ThemeToggle";
-import { BulletListIcon, ChecklistIcon, NumberedListIcon, RedoIcon, TableIcon, UndoIcon } from "./icons";
+import AlignMenu from "./AlignMenu";
+import {
+  BoldIcon,
+  BulletListIcon,
+  CodeIcon,
+  Heading1Icon,
+  Heading2Icon,
+  HorizontalRuleIcon,
+  ItalicIcon,
+  QuoteIcon,
+  StrikethroughIcon,
+  SubscriptIcon,
+  SuperscriptIcon,
+  ChecklistIcon,
+  LinkIcon,
+  NumberedListIcon,
+  RedoIcon,
+  TableIcon,
+  UnderlineIcon,
+  UndoIcon,
+} from "./icons";
 import { SHORTCUTS, isApplePlatform, tooltip } from "@/lib/shortcuts";
 
 type ButtonProps = {
@@ -48,14 +68,28 @@ function Divider() {
   return <span className="mx-1 h-5 w-px bg-stone-300 dark:bg-warmblack-edge" aria-hidden />;
 }
 
+/**
+ * A run of related buttons, followed by a divider (except the last group). The group never wraps
+ * internally, so when the toolbar is narrow it moves to the next line as a whole.
+ */
+function Group({ children, last = false }: { children: ReactNode; last?: boolean }) {
+  return (
+    <div className="flex flex-none items-center gap-0.5">
+      {children}
+      {!last && <Divider />}
+    </div>
+  );
+}
+
 type Props = {
   editor: Editor;
   tableOpen: boolean;
   onTableOpen: () => void;
   onTableClose: () => void;
+  onLink: () => void;
 };
 
-export default function Toolbar({ editor, tableOpen, onTableOpen, onTableClose }: Props) {
+export default function Toolbar({ editor, tableOpen, onTableOpen, onTableClose, onLink }: Props) {
   const chain = () => editor.chain().focus();
 
   // Shortcut names differ by platform (Cmd on Mac, Ctrl elsewhere). Read it after mount so the server and client render match.
@@ -70,107 +104,144 @@ export default function Toolbar({ editor, tableOpen, onTableOpen, onTableClose }
     <div
       role="toolbar"
       aria-label="Formatting"
-      className="flex flex-wrap items-center gap-0.5 border-b border-stone-300 bg-stone-100 px-3 py-2 md:pl-9 dark:border-warmblack-line dark:bg-warmblack"
+      className="flex flex-wrap items-center gap-y-0.5 border-b border-stone-300 bg-stone-100 px-3 py-2 md:pl-9 dark:border-warmblack-line dark:bg-warmblack"
     >
-      <ToolbarButton
-        label="B"
-        title={tip("Bold", SHORTCUTS.bold)}
-        className="font-bold"
-        active={editor.isActive("bold")}
-        onClick={() => chain().toggleBold().run()}
-      />
-      <ToolbarButton
-        label="I"
-        title={tip("Italic", SHORTCUTS.italic)}
-        className="italic"
-        active={editor.isActive("italic")}
-        onClick={() => chain().toggleItalic().run()}
-      />
-      <ToolbarButton
-        label="S"
-        title={tip("Strikethrough", SHORTCUTS.strike)}
-        className="line-through"
-        active={editor.isActive("strike")}
-        onClick={() => chain().toggleStrike().run()}
-      />
-
-      <Divider />
-
-      <ToolbarButton
-        label="H1"
-        title={tip("Heading 1", SHORTCUTS.heading1)}
-        active={editor.isActive("heading", { level: 1 })}
-        onClick={() => chain().toggleHeading({ level: 1 }).run()}
-      />
-      <ToolbarButton
-        label="H2"
-        title={tip("Heading 2", SHORTCUTS.heading2)}
-        active={editor.isActive("heading", { level: 2 })}
-        onClick={() => chain().toggleHeading({ level: 2 }).run()}
-      />
-
-      <Divider />
-
-      <ToolbarButton
-        label={<BulletListIcon />}
-        title={tip("Bullet list", SHORTCUTS.bulletList)}
-        active={editor.isActive("bulletList")}
-        onClick={() => chain().toggleBulletList().run()}
-      />
-      <ToolbarButton
-        label={<NumberedListIcon />}
-        title={tip("Numbered list", SHORTCUTS.orderedList)}
-        active={editor.isActive("orderedList")}
-        onClick={() => chain().toggleOrderedList().run()}
-      />
-      <ToolbarButton
-        label={<ChecklistIcon />}
-        title={tip("Checklist", SHORTCUTS.checklist)}
-        active={editor.isActive("taskList")}
-        onClick={() => chain().toggleTaskList().run()}
-      />
-
-      <Divider />
-
-      <ToolbarButton
-        label="“ ”"
-        title={tip("Quote", SHORTCUTS.quote)}
-        active={editor.isActive("blockquote")}
-        onClick={() => chain().toggleBlockquote().run()}
-      />
-      <ToolbarButton
-        label="</>"
-        title={tip("Code block", SHORTCUTS.codeBlock)}
-        active={editor.isActive("codeBlock")}
-        onClick={() => chain().toggleCodeBlock().run()}
-      />
-
-      <Divider />
-
-      <div className="relative">
+      {/* Each group carries its divider after it, so when the toolbar wraps, it breaks between groups. */}
+      <Group>
         <ToolbarButton
-          label={<TableIcon />}
-          title={tip("Insert table", SHORTCUTS.table)}
-          active={tableOpen}
-          onClick={onTableOpen}
+          label={<BoldIcon />}
+          title={tip("Bold", SHORTCUTS.bold)}
+          active={editor.isActive("bold")}
+          onClick={() => chain().toggleBold().run()}
         />
-        {tableOpen && <TableInsertPopover editor={editor} onClose={onTableClose} />}
-      </div>
+        <ToolbarButton
+          label={<ItalicIcon />}
+          title={tip("Italic", SHORTCUTS.italic)}
+          active={editor.isActive("italic")}
+          onClick={() => chain().toggleItalic().run()}
+        />
+        <ToolbarButton
+          label={<UnderlineIcon />}
+          title={tip("Underline", SHORTCUTS.underline)}
+          active={editor.isActive("underline")}
+          onClick={() => chain().toggleUnderline().run()}
+        />
+        <ToolbarButton
+          label={<StrikethroughIcon />}
+          title={tip("Strikethrough", SHORTCUTS.strike)}
+          active={editor.isActive("strike")}
+          onClick={() => chain().toggleStrike().run()}
+        />
+        <ToolbarButton
+          label={<SubscriptIcon />}
+          title={tip("Subscript", SHORTCUTS.subscript)}
+          active={editor.isActive("subscript")}
+          onClick={() => chain().toggleSubscript().run()}
+        />
+        <ToolbarButton
+          label={<SuperscriptIcon />}
+          title={tip("Superscript", SHORTCUTS.superscript)}
+          active={editor.isActive("superscript")}
+          onClick={() => chain().toggleSuperscript().run()}
+        />
+      </Group>
 
-      <Divider />
+      <Group>
+        <ToolbarButton
+          label={<Heading1Icon />}
+          title={tip("Heading 1", SHORTCUTS.heading1)}
+          active={editor.isActive("heading", { level: 1 })}
+          onClick={() => chain().toggleHeading({ level: 1 }).run()}
+        />
+        <ToolbarButton
+          label={<Heading2Icon />}
+          title={tip("Heading 2", SHORTCUTS.heading2)}
+          active={editor.isActive("heading", { level: 2 })}
+          onClick={() => chain().toggleHeading({ level: 2 }).run()}
+        />
+      </Group>
 
-      <ToolbarButton
-        label={<UndoIcon />}
-        title={tip("Undo", SHORTCUTS.undo)}
-        disabled={!editor.can().undo()}
-        onClick={() => chain().undo().run()}
-      />
-      <ToolbarButton
-        label={<RedoIcon />}
-        title={tip("Redo", SHORTCUTS.redo)}
-        disabled={!editor.can().redo()}
-        onClick={() => chain().redo().run()}
-      />
+      <Group>
+        <ToolbarButton
+          label={<BulletListIcon />}
+          title={tip("Bullet list", SHORTCUTS.bulletList)}
+          active={editor.isActive("bulletList")}
+          onClick={() => chain().toggleBulletList().run()}
+        />
+        <ToolbarButton
+          label={<NumberedListIcon />}
+          title={tip("Numbered list", SHORTCUTS.orderedList)}
+          active={editor.isActive("orderedList")}
+          onClick={() => chain().toggleOrderedList().run()}
+        />
+        <ToolbarButton
+          label={<ChecklistIcon />}
+          title={tip("Checklist", SHORTCUTS.checklist)}
+          active={editor.isActive("taskList")}
+          onClick={() => chain().toggleTaskList().run()}
+        />
+      </Group>
+
+      <Group>
+        <ToolbarButton
+          label={<QuoteIcon />}
+          title={tip("Quote", SHORTCUTS.quote)}
+          active={editor.isActive("blockquote")}
+          onClick={() => chain().toggleBlockquote().run()}
+        />
+        <ToolbarButton
+          label={<CodeIcon />}
+          title={tip("Code block", SHORTCUTS.codeBlock)}
+          active={editor.isActive("codeBlock")}
+          onClick={() => chain().toggleCodeBlock().run()}
+        />
+        <ToolbarButton
+          label={<HorizontalRuleIcon />}
+          title={tip("Horizontal rule", SHORTCUTS.horizontalRule)}
+          onClick={() => chain().setHorizontalRule().run()}
+        />
+      </Group>
+
+      {/* Alignment only applies to table cells, so its dropdown appears only inside a table. */}
+      {editor.isActive("table") && (
+        <Group>
+          <AlignMenu editor={editor} apple={apple} />
+        </Group>
+      )}
+
+      <Group>
+        <ToolbarButton
+          label={<LinkIcon />}
+          title={tip("Link", SHORTCUTS.link)}
+          active={editor.isActive("link")}
+          onClick={onLink}
+        />
+
+        <div className="relative">
+          <ToolbarButton
+            label={<TableIcon />}
+            title={tip("Insert table", SHORTCUTS.table)}
+            active={tableOpen}
+            onClick={onTableOpen}
+          />
+          {tableOpen && <TableInsertPopover editor={editor} onClose={onTableClose} />}
+        </div>
+      </Group>
+
+      <Group last>
+        <ToolbarButton
+          label={<UndoIcon />}
+          title={tip("Undo", SHORTCUTS.undo)}
+          disabled={!editor.can().undo()}
+          onClick={() => chain().undo().run()}
+        />
+        <ToolbarButton
+          label={<RedoIcon />}
+          title={tip("Redo", SHORTCUTS.redo)}
+          disabled={!editor.can().redo()}
+          onClick={() => chain().redo().run()}
+        />
+      </Group>
 
       <div className="ml-auto flex items-center gap-2">
         <ThemeToggle />

@@ -16,7 +16,7 @@ const bulletDoc = (...items: string[]): JSONContent => ({
 });
 
 function note(id: string, title: string, content: JSONContent | null): Note {
-  return { id, title, text: title, content, updatedAt: 1 };
+  return { id, title, text: title, content, updatedAt: 1, folder: "", pinned: false };
 }
 
 beforeEach(() => {

@@ -4,9 +4,10 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 /** Narrowest a code block can be dragged, in pixels. */
 const MIN_WIDTH = 160;
 
-function applyWidth(pre: HTMLElement, width: number | null) {
-  if (width) pre.style.width = `${width}px`;
-  else pre.style.removeProperty("width");
+/** Sets the block's width on its frame, so the handle on the frame's edge sits on the block's border. */
+function applyWidth(frame: HTMLElement, width: number | null) {
+  if (width) frame.style.width = `${width}px`;
+  else frame.style.removeProperty("width");
 }
 
 /**
@@ -42,12 +43,12 @@ export const ResizableCodeBlock = CodeBlock.extend({
       handle.className = "code-resize-handle";
       handle.contentEditable = "false";
       frame.append(pre, handle);
-      applyWidth(pre, current.attrs.width);
+      applyWidth(frame, current.attrs.width);
 
       handle.addEventListener("pointerdown", (event: PointerEvent) => {
         event.preventDefault();
         const startX = event.clientX;
-        const startWidth = pre.getBoundingClientRect().width;
+        const startWidth = frame.getBoundingClientRect().width;
         // The most it can be is the width of the sheet it sits in.
         const maxWidth = frame.parentElement?.clientWidth ?? startWidth;
         let width = startWidth;
@@ -55,7 +56,7 @@ export const ResizableCodeBlock = CodeBlock.extend({
 
         const onMove = (e: PointerEvent) => {
           width = Math.min(maxWidth, Math.max(MIN_WIDTH, startWidth + e.clientX - startX));
-          applyWidth(pre, width);
+          applyWidth(frame, width);
         };
         const onUp = () => {
           window.removeEventListener("pointermove", onMove);
@@ -78,7 +79,7 @@ export const ResizableCodeBlock = CodeBlock.extend({
         update(updated: ProseMirrorNode) {
           if (updated.type !== current.type) return false;
           current = updated;
-          applyWidth(pre, updated.attrs.width);
+          applyWidth(frame, updated.attrs.width);
           return true;
         },
         // Changes to the frame or its pre (such as the width while dragging) are not text edits.

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { JSONContent } from "@tiptap/react";
-import type { Note } from "./storage";
+import { sanitizeContent, type Note } from "./storage";
 
 /** The table in Supabase that holds account notes. See supabase/schema.sql. */
 export const NOTES_TABLE = "notes";
@@ -13,6 +13,8 @@ export type NoteRow = {
   plain_text: string;
   content: JSONContent | null;
   updated_at: string;
+  folder?: string;
+  pinned?: boolean;
 };
 
 export function rowToNote(row: NoteRow): Note {
@@ -21,8 +23,11 @@ export function rowToNote(row: NoteRow): Note {
     id: row.id,
     title: row.title ?? "",
     text: row.plain_text ?? "",
-    content: row.content ?? null,
+    // Content from the server is checked the same way as saved local data.
+    content: row.content == null ? null : sanitizeContent(row.content),
     updatedAt: Number.isNaN(updatedAt) ? Date.now() : updatedAt,
+    folder: row.folder ?? "",
+    pinned: row.pinned === true,
   };
 }
 
@@ -34,6 +39,8 @@ export function noteToRow(note: Note, userId: string): NoteRow {
     plain_text: note.text,
     content: note.content,
     updated_at: new Date(note.updatedAt).toISOString(),
+    folder: note.folder,
+    pinned: note.pinned,
   };
 }
 
@@ -41,7 +48,7 @@ export function noteToRow(note: Note, userId: string): NoteRow {
 export async function fetchNotes(client: SupabaseClient): Promise<Note[]> {
   const { data, error } = await client
     .from(NOTES_TABLE)
-    .select("id,title,plain_text,content,updated_at")
+    .select("id,title,plain_text,content,updated_at,folder,pinned")
     .order("updated_at", { ascending: false });
   if (error) throw new Error(error.message);
   return ((data ?? []) as NoteRow[]).map(rowToNote);

@@ -5,13 +5,18 @@ A simple notepad built with **Next.js**, **TipTap**, and **Tailwind CSS**. Notes
 ## Features
 
 - Yellow legal-pad look: ruled lines, a solid red margin line, and every line of text sits on a ruled line. The writing area fills the width of the sheet.
-- Rich text: bold, italic, strikethrough, headings, quotes, code blocks
+- Rich text: bold, italic, underline, strikethrough, headings, quotes, code blocks, and links (select text, then use the link button or Ctrl/Cmd+K. Clicking a link opens it in a new tab. Hovering over a link shows Copy, Edit and Remove)
 - Bullet lists, numbered lists, and **checklists with checkboxes**
-- **Tables** of any size (up to 20 rows and 10 columns). Use the **Table** button or Ctrl/Cmd+Alt+T, then add rows and columns with the **+** buttons beside and below the table. Tab and Shift+Tab move between cells. Columns have a fixed width (140px by default), and you can drag a column's right border to change it. The width is saved with the note.
-- **Code blocks** can be narrowed or widened by dragging the handle on their right edge. The width is saved with the note.
+- **Tables** of any size (up to 20 rows and 10 columns). Use the **Table** button or Ctrl/Cmd+Alt+T, then add rows and columns with the **+** buttons beside and below the table. Tab and Shift+Tab move between cells. Columns have a fixed width (140px by default), and you can drag a column's right border to change it. The width is saved with the note. Text in a table cell can be aligned left, centre or right. While the cursor is in a table, the toolbar shows the cell's current alignment, and its dropdown lists Left, Center and Right.
+- **Code blocks** can be narrowed or widened by dragging their right border. The width is saved with the note.
 - **Keyboard shortcuts** for every formatting button. Each button's tooltip shows its shortcut, using Ctrl on Windows and Linux and Cmd on Mac:
   - **Bold:** Ctrl+B
   - **Italic:** Ctrl+I
+  - **Underline:** Ctrl+U
+  - **Left (in a table):** Ctrl+Alt+L
+  - **Center (in a table):** Ctrl+Alt+E
+  - **Right (in a table):** Ctrl+Alt+R
+  - **Link:** Ctrl+K
   - **Strikethrough:** Ctrl+Shift+S
   - **Heading 1:** Ctrl+Alt+1
   - **Heading 2:** Ctrl+Alt+2
@@ -28,19 +33,24 @@ A simple notepad built with **Next.js**, **TipTap**, and **Tailwind CSS**. Notes
 - Sidebar titles come from the first line of each note (the first item, for a list)
 - Markdown shortcuts: `- ` for a bullet, `1. ` for a numbered list, `[ ] ` for a checkbox, `# ` for a heading
 - Multiple notes with search
+- **Pinned notes and folders**: each note's **⋯** menu pins it to the top of its group or puts it in a folder (a dialog asks for the name). Notes are grouped under **Pinned**, one heading per folder, and then the notes outside any folder. A folder exists while it holds at least one note.
+- **Drag and drop**: drag a note onto a folder heading to move it there, onto **Pinned** to pin it, or onto **Notes** to take it out of its folder. Ctrl/Cmd-click selects notes one at a time, and Shift-click selects a range. Drag any selected note to move the whole selection. Escape clears the selection.
+- **Collapsing groups**: click a group heading's arrow to hide its notes and keep only the heading. Collapsed groups stay that way on this device.
 - Collapsible sidebar: click the arrow tab on its outer edge, level with the toolbar, to hide or show it (remembered between visits)
 - Autosave on every change
 - Light and dark mode, with a toggle at the right end of the toolbar. Your choice is remembered; on a first visit it follows your system setting. Dark mode uses a warm black toolbar and sidebar with a warm grey pad.
 
 ### Accounts and sync
 
-- A **Login/Sign Up** button sits beside the theme toggle. Once you are logged in, it shows your username instead, and its menu has **Log out**.
+- A **Sign up / Log in** button sits beside the theme toggle. Once you are logged in, it shows your username instead, and its menu has **Log out**.
 - When logged out, notes stay in `localStorage` on this device.
 - When logged in, the sidebar has two groups:
   - **On this device**: notes still stored in this browser.
   - **My account**: notes stored in your Supabase account. They appear on any device where you log in.
 - New notes and edits are saved to your account automatically while you are logged in. Edits are saved about half a second after you stop typing, and the status line at the bottom of the page shows the save state.
-- To move a local note into your account, drag it from **On this device** onto **My account**. On touch screens, use the ↑ button on the note instead. The copy in your account gets a new ID, so notes never clash between devices. The local copy is removed only after the account copy is saved.
+- To move a local note into your account, drag it (or a selection) from **On this device** onto **My account**, or use the **↓** button on the note. The copy in your account gets a new ID, so notes never clash between devices. The local copy is removed only after the account copy is saved.
+- To move an account note back to this device, drag it onto **On this device**, or use the **↑** button on it. The account copy is removed, so the note is then only on this device.
+- Pins and folders are kept when a note moves between this device and your account.
 - Deleting a note in **My account** removes it from the database.
 
 ## Getting started
@@ -71,6 +81,8 @@ npm start
    Restart `npm run dev` after changing these. `.env.local` is git-ignored.
 4. **Configure Auth.** In **Authentication → URL Configuration**, set the Site URL (for example `http://localhost:3000` while developing) and add your deployed URL to the redirect URLs.
 5. **Email confirmation.** By default Supabase asks new users to confirm their email before they can log in. You can keep that, or turn it off under **Authentication → Providers → Email** while testing.
+
+If you set up Supabase before the folder and pin features were added, run `supabase/schema.sql` again. It adds the two new columns and leaves your notes as they are.
 
 Without these variables, the notepad still works on this device, but the sign-up dialog shows a "not configured" message instead of a form.
 
@@ -106,7 +118,8 @@ components/
   Toolbar.tsx       Formatting buttons, with shortcut tooltips
   TableInsertPopover.tsx  Rows and columns picker for a new table
   TableControls.tsx Column (+) and row (+) buttons for each table
-  AccountButton.tsx Sign up button, or username menu when logged in
+  lib/link.ts       Link address checks and the link prompt
+  AccountButton.tsx Sign up / log in button, or username menu when logged in
   AccountDialog.tsx Sign up and log in form
   icons.tsx         Bullet, numbered and checklist icons
   ThemeToggle.tsx   Light/dark switch (shows the current mode)

@@ -88,6 +88,7 @@ body {
   --ink: #1d2433;
   --ink-soft: rgba(29, 36, 51, 0.4);
   --selection: rgba(66, 125, 186, 0.28);
+  --link: #1d4ed8;
   --check: #2f5f9e;
   /* Table borders: brown, so they can't be mistaken for the blue ruled lines */
   --table-line: #80541c;
@@ -140,6 +141,7 @@ body {
   --ink: #efe9dc;
   --ink-soft: rgba(239, 233, 220, 0.42);
   --selection: rgba(232, 178, 92, 0.35);
+  --link: #8ab4ff;
   --check: #e3ab4f;
   --table-line: #b89460;
   --edge-shadow: rgba(0, 0, 0, 0.5);
@@ -180,6 +182,33 @@ body {
 
 .ProseMirror p {
   margin: 0;
+}
+
+/* Links are blue and underlined, so they stand out from the pen ink. */
+.ProseMirror a {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Horizontal rule: exactly one ruled line tall, with its dark line drawn on the ruled line at the bottom
+   of that tile, so the divider sits on the rule and the rules still continue on either side. */
+.ProseMirror hr {
+  box-sizing: border-box;
+  height: var(--line);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid var(--ink-soft);
+}
+
+/* Subscript and superscript are smaller and shifted, but their line box doesn't grow,
+   so the lines of text stay on the ruled lines. */
+.ProseMirror sub,
+.ProseMirror sup {
+  font-size: 0.75em;
+  line-height: 0;
 }
 
 /* Headings keep a one-line height so they stay on the ruled lines. */
@@ -261,8 +290,10 @@ body {
   margin: 0;
   /* One empty ruled line under the table, for the add-row button. Nothing can be typed there. */
   margin-bottom: var(--line);
-  /* A table can be wider than the sheet; scroll it rather than shrink its columns. */
+  /* A table can be wider than the sheet; scroll it sideways rather than shrink its columns.
+     Nothing should scroll up and down inside the table, so the vertical overflow is hidden. */
   overflow-x: auto;
+  overflow-y: hidden;
 }
 
 /* Borders are drawn with inset shadows, not CSS borders, so they add no height.
@@ -336,13 +367,16 @@ body {
 
 .code-block-frame > pre {
   max-width: 100%;
+  /* The frame carries the width, so the block fills it. */
+  width: 100%;
 }
 
+/* Centred on the block's right border, so dragging the border itself resizes it. */
 .code-resize-handle {
   position: absolute;
   top: 0;
   bottom: 0;
-  right: -9px;
+  right: -5px;
   width: 10px;
   display: flex;
   justify-content: center;
@@ -362,13 +396,6 @@ body {
 .code-block-frame:hover .code-resize-handle::before,
 .code-block-frame.is-resizing .code-resize-handle::before {
   opacity: 0.7;
-}
-
-.ProseMirror hr {
-  border: 0;
-  height: var(--line);
-  margin: 0;
-  background: linear-gradient(var(--ink-soft), var(--ink-soft)) center / 100% 2px no-repeat;
 }
 
 /* Placeholder */

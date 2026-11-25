@@ -35,7 +35,7 @@ describe("isApplePlatform", () => {
 describe("SHORTCUTS", () => {
   it("gives every toolbar feature a shortcut", () => {
     for (const keys of Object.values(SHORTCUTS)) {
-      expect(keys).toMatch(/^Mod(-(Alt|Shift))*-[a-z0-9]$/);
+      expect(keys).toMatch(/^Mod(-(Alt|Shift))*-[a-z0-9,.]$/);
     }
     // No two features share a shortcut.
     expect(new Set(Object.values(SHORTCUTS)).size).toBe(Object.keys(SHORTCUTS).length);

@@ -9,6 +9,8 @@ const note: Note = {
   text: "Groceries\nMilk",
   content: { type: "doc", content: [{ type: "paragraph" }] },
   updatedAt: Date.parse("2026-10-27T10:00:00.000Z"),
+  folder: "",
+  pinned: false,
 };
 
 /**
@@ -69,6 +71,8 @@ describe("row mapping", () => {
       plain_text: "Groceries\nMilk",
       content: note.content,
       updated_at: "2026-10-27T10:00:00.000Z",
+      folder: "",
+      pinned: false,
     });
   });
 

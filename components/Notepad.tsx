@@ -1,15 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import type { JSONContent } from "@tiptap/react";
 import type { User } from "@supabase/supabase-js";
 import Editor from "./Editor";
 import SidebarToggle from "./SidebarToggle";
+import PromptDialog from "./PromptDialog";
 import { deleteCloudNote, fetchNotes, upsertNote } from "@/lib/cloudNotes";
 import { getSupabase } from "@/lib/supabase";
-import { visibleSorted } from "@/lib/notesView";
+import { displayOrder, folderNames, groupNotes, rangeIds, visibleSorted } from "@/lib/notesView";
 import { useAuthUser } from "@/lib/useAuthUser";
+import { moveAccountNoteToDevice, moveLocalNoteToAccount } from "@/lib/moveNotes";
 import {
+  MAX_FOLDER_LENGTH,
   createNote,
   loadSidebarCollapsed,
   loadState,
@@ -25,6 +28,12 @@ type Status = { kind: "idle" | "saving" | "saved" | "error"; text: string };
 
 /** Drag-and-drop payload type, so only note drags from this sidebar are accepted. */
 const DRAG_TYPE = "application/x-notepad-note";
+/** What a drag carries: the notes being moved and where they came from. */
+type DragPayload = { source: Source; ids: string[] };
+/** Drop targets for the group headings. A folder's target is its name, and "" is "not in a folder". */
+const PINNED_TARGET = "\u0000pinned";
+/** Remembers which groups are collapsed. */
+const COLLAPSED_KEY = "notepad:collapsed-groups";
 /** How long to wait after the last edit before saving to the account. */
 const SAVE_DELAY_MS = 500;
 const RETRY_DELAY_MS = 5000;
@@ -56,13 +65,25 @@ export default function Notepad() {
   // Desktop: the sidebar can be collapsed with the arrow button.
   const [collapsed, setCollapsed] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: "idle", text: "" });
-  const [dropActive, setDropActive] = useState(false);
+  // Which drop target is under the pointer: "account", "device", or "<source>|<target>" for a group.
+  const [dropKey, setDropKey] = useState<string | null>(null);
+  // Notes picked with Ctrl/Cmd-click or Shift-click, as "<source>:<id>".
+  const [selected, setSelected] = useState<string[]>([]);
+  const [anchorKey, setAnchorKey] = useState<string | null>(null);
+  // Group headings the user has collapsed, as "<source>|<group>".
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
+  // The drag in progress, read by drop targets (dataTransfer data can't be read during dragover).
+  const dragRef = useRef<DragPayload | null>(null);
+  // The note whose options menu (pin, folder) is open.
+  const [menu, setMenu] = useState<Active | null>(null);
+  // The note that is getting a new folder, while the folder dialog is open.
+  const [folderFor, setFolderFor] = useState<Active | null>(null);
 
   // Latest values for callbacks and event listeners that outlive a render.
   const userRef = useRef<User | null>(null);
   userRef.current = user;
-  const latest = useRef({ notes, active });
-  latest.current = { notes, active };
+  const latest = useRef({ notes, cloudNotes, active });
+  latest.current = { notes, cloudNotes, active };
 
   // Account notes waiting to be saved, keyed by id. Only the newest copy of each note is kept.
   const pending = useRef(new Map<string, Note>());
@@ -211,10 +232,14 @@ export default function Notepad() {
 
   const handleChange = useCallback(
     (source: Source, id: string, content: JSONContent, title: string, text: string) => {
-      const next: Note = { id, title, text, content, updatedAt: Date.now() };
+      // Only the text changes here. Folder and pin stay as they were.
+      const changes = { title, text, content, updatedAt: Date.now() };
       if (source === "local") {
-        setNotes((prev) => prev.map((n) => (n.id === id ? next : n)));
+        setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, ...changes } : n)));
       } else {
+        const found = latest.current.cloudNotes.find((n) => n.id === id);
+        if (!found) return;
+        const next: Note = { ...found, ...changes };
         setCloudNotes((prev) => prev.map((n) => (n.id === id ? next : n)));
         queueCloudSave(next);
       }
@@ -274,6 +299,57 @@ export default function Notepad() {
     }
   };
 
+  /** Changes a note's pin or folder. Account notes are saved like any other edit. */
+  const patchNote = (source: Source, id: string, patch: Partial<Pick<Note, "folder" | "pinned">>) => {
+    if (source === "local") {
+      setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, ...patch } : n)));
+      return;
+    }
+    const found = latest.current.cloudNotes.find((n) => n.id === id);
+    if (!found) return;
+    const next: Note = { ...found, ...patch };
+    setCloudNotes((prev) => prev.map((n) => (n.id === id ? next : n)));
+    queueCloudSave(next);
+  };
+
+
+  /** Copies an account note onto this device, then removes the account copy. */
+  const moveToDevice = async (cloudId: string) => {
+    const supabase = getSupabase();
+    const note = latest.current.cloudNotes.find((n) => n.id === cloudId);
+    if (!supabase || !note) return;
+
+    const label = note.title || "untitled note";
+    setStatus({ kind: "saving", text: `Moving “${label}” to this device…` });
+    // The local copy gets a fresh id, so it can't clash with the account copy.
+    const local: Note = {
+      ...createNote(),
+      title: note.title,
+      text: note.text,
+      content: note.content,
+      updatedAt: note.updatedAt,
+      folder: note.folder,
+      pinned: note.pinned,
+    };
+    setActive((a) => (a?.id === cloudId ? { source: "local", id: local.id } : a));
+    const result = await moveAccountNoteToDevice(note, local, {
+      addLocal: (n) => setNotes((prev) => [n, ...prev]),
+      removeLocal: (id) => setNotes((prev) => prev.filter((n) => n.id !== id)),
+      removeAccount: (id) => {
+        pending.current.delete(id);
+        setCloudNotes((prev) => prev.filter((n) => n.id !== id));
+      },
+      restoreAccount: (n) => setCloudNotes((prev) => [n, ...prev]),
+      deleteAccount: (id) => deleteCloudNote(supabase, id),
+    });
+    if (result.ok) {
+      setStatus({ kind: "saved", text: `Moved “${label}” to this device.` });
+    } else {
+      setActive((a) => (a?.id === local.id ? { source: "cloud", id: cloudId } : a));
+      setStatus({ kind: "error", text: `Couldn't move “${label}”. It's still in your account. ${errorText(result.error)}` });
+    }
+  };
+
   /** Copies a note from this device into the account, then removes the local copy. */
   const moveToAccount = async (localId: string) => {
     const supabase = getSupabase();
@@ -284,44 +360,193 @@ export default function Notepad() {
     const label = note.title || "untitled note";
     setStatus({ kind: "saving", text: `Moving “${label}” to your account…` });
     // The account copy gets a fresh id, so it can't clash with an id from another device.
-    const copy: Note = { ...createNote(), title: note.title, text: note.text, content: note.content, updatedAt: note.updatedAt };
-    try {
-      await upsertNote(supabase, u.id, copy);
-    } catch (err) {
+    const copy: Note = {
+      ...createNote(),
+      title: note.title,
+      text: note.text,
+      content: note.content,
+      updatedAt: note.updatedAt,
+      folder: note.folder,
+      pinned: note.pinned,
+    };
+    const result = await moveLocalNoteToAccount(note, copy, {
+      saveAccount: (n) => upsertNote(supabase, u.id, n),
+      addAccount: (n) => setCloudNotes((prev) => [n, ...prev]),
+      removeLocal: (id) =>
+        setNotes((prev) => {
+          const remaining = prev.filter((n) => n.id !== id);
+          return remaining.length > 0 ? remaining : [createNote()];
+        }),
+    });
+    if (!result.ok) {
       // Nothing was removed, so the note is still on this device.
-      setStatus({ kind: "error", text: `Couldn't move “${label}”. It's still on this device. ${errorText(err)}` });
+      setStatus({ kind: "error", text: `Couldn't move “${label}”. It's still on this device. ${errorText(result.error)}` });
       return;
     }
-
-    setCloudNotes((prev) => [copy, ...prev]);
-    const remaining = notes.filter((n) => n.id !== localId);
-    setNotes(remaining.length > 0 ? remaining : [createNote()]);
     setActive((a) => (a?.id === localId ? { source: "cloud", id: copy.id } : a));
     setStatus({ kind: "saved", text: `Moved “${label}” to your account.` });
   };
 
-  const onNoteDragStart = (e: DragEvent<HTMLLIElement>, id: string) => {
-    e.dataTransfer.setData(DRAG_TYPE, id);
+  // The options menu closes on a click elsewhere or Escape.
+  useEffect(() => {
+    if (!menu) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Element | null;
+      if (!target?.closest?.("[data-note-menu], [data-note-menu-button]")) setMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(COLLAPSED_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) setCollapsedGroups(parsed.filter((x): x is string => typeof x === "string"));
+    } catch {
+      // Unreadable or blocked storage: every group starts expanded.
+    }
+  }, []);
+
+  const toggleCollapsed = (key: string) => {
+    const next = collapsedGroups.includes(key) ? collapsedGroups.filter((k) => k !== key) : [...collapsedGroups, key];
+    setCollapsedGroups(next);
+    try {
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
+    } catch {
+      // Not remembered if storage is unavailable.
+    }
+  };
+
+  // Escape clears the selection.
+  useEffect(() => {
+    if (selected.length === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSelected([]);
+        setAnchorKey(null);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [selected.length]);
+
+  const noteKey = (source: Source, id: string) => `${source}:${id}`;
+  const selectedIds = (source: Source) =>
+    selected.filter((k) => k.startsWith(`${source}:`)).map((k) => k.slice(source.length + 1));
+
+  /** Dragging a selected note moves the whole selection from the same list. Otherwise only that note moves. */
+  const onNoteDragStart = (e: DragEvent<HTMLLIElement>, source: Source, id: string) => {
+    const inSelection = selectedIds(source);
+    const ids = inSelection.includes(id) ? inSelection : [id];
+    const payload: DragPayload = { source, ids };
+    dragRef.current = payload;
+    e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(payload));
     e.dataTransfer.effectAllowed = "move";
   };
 
-  const onAccountDragOver = (e: DragEvent<HTMLElement>) => {
-    if (!userRef.current || !Array.from(e.dataTransfer.types).includes(DRAG_TYPE)) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-    setDropActive(true);
+  const onNoteDragEnd = () => {
+    dragRef.current = null;
+    setDropKey(null);
   };
 
-  const onAccountDragLeave = (e: DragEvent<HTMLElement>) => {
-    // Only clear the highlight when the pointer leaves the section, not when it moves over a child.
-    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropActive(false);
+  /** Only drags from this same list are accepted by a folder or group. Others pass on to the section. */
+  const canDropHere = (source: Source) => dragRef.current?.source === source;
+
+  const draggedIds = (e: DragEvent<HTMLElement>): string[] => {
+    if (dragRef.current) return dragRef.current.ids;
+    try {
+      const parsed = JSON.parse(e.dataTransfer.getData(DRAG_TYPE)) as DragPayload;
+      return Array.isArray(parsed.ids) ? parsed.ids : [];
+    } catch {
+      return [];
+    }
   };
 
-  const onAccountDrop = (e: DragEvent<HTMLElement>) => {
-    e.preventDefault();
-    setDropActive(false);
-    const id = e.dataTransfer.getData(DRAG_TYPE);
-    if (id) void moveToAccount(id);
+  /** Drop handlers for a group heading or list: put the dragged notes into that folder, or pin them. */
+  const groupDrop = (source: Source, target: string) => ({
+    onDragOver: (e: DragEvent<HTMLElement>) => {
+      if (!canDropHere(source)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = "move";
+      setDropKey(`${source}|${target}`);
+    },
+    onDragLeave: (e: DragEvent<HTMLElement>) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropKey(null);
+    },
+    onDrop: (e: DragEvent<HTMLElement>) => {
+      if (!canDropHere(source)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setDropKey(null);
+      const ids = draggedIds(e);
+      dragRef.current = null;
+      for (const id of ids) {
+        if (target === PINNED_TARGET) patchNote(source, id, { pinned: true });
+        else patchNote(source, id, { folder: target, pinned: false });
+      }
+      setSelected([]);
+      setAnchorKey(null);
+    },
+  });
+
+  /** The "My account" and "On this device" sections move notes between the two. */
+  const sectionDrop = (kind: "account" | "device") => {
+    const from: Source = kind === "account" ? "local" : "cloud";
+    return {
+      onDragOver: (e: DragEvent<HTMLElement>) => {
+        if (!userRef.current || !canDropHere(from)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        setDropKey(kind);
+      },
+      onDragLeave: (e: DragEvent<HTMLElement>) => {
+        // Only clear the highlight when the pointer leaves the section, not when it moves over a child.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropKey((k) => (k === kind ? null : k));
+      },
+      onDrop: async (e: DragEvent<HTMLElement>) => {
+        if (!canDropHere(from)) return;
+        e.preventDefault();
+        setDropKey(null);
+        const ids = draggedIds(e);
+        dragRef.current = null;
+        setSelected([]);
+        setAnchorKey(null);
+        for (const id of ids) {
+          if (kind === "account") await moveToAccount(id);
+          else await moveToDevice(id);
+        }
+      },
+    };
+  };
+
+  /** Plain click opens the note. Ctrl/Cmd-click toggles it in the selection. Shift-click selects a range. */
+  const onNoteClick = (e: MouseEvent<HTMLButtonElement>, source: Source, id: string) => {
+    const key = noteKey(source, id);
+    if (e.shiftKey && anchorKey?.startsWith(`${source}:`)) {
+      const list = source === "local" ? notes : cloudNotes;
+      const order = displayOrder(visibleSorted(list, query));
+      const ids = rangeIds(order, anchorKey.slice(source.length + 1), id);
+      setSelected(ids.map((i) => noteKey(source, i)));
+      return;
+    }
+    if (e.metaKey || e.ctrlKey) {
+      setSelected((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+      setAnchorKey(key);
+      return;
+    }
+    setSelected([]);
+    setAnchorKey(null);
+    setActive({ source, id });
+    setSidebarOpen(false);
   };
 
   // What the status bar says about the note on screen.
@@ -340,37 +565,76 @@ export default function Notepad() {
   const localList = visibleSorted(notes, query);
   const cloudList = visibleSorted(cloudNotes, query);
 
-  const renderItem = (note: Note, source: Source) => {
+  const renderItem = (note: Note, source: Source, folders: string[]) => {
     const isActive = current?.source === source && current.note.id === note.id;
-    const draggable = source === "local" && !!user;
+    const isSelected = selected.includes(noteKey(source, note.id));
     const label = note.title || "untitled note";
+    const menuOpen = menu?.source === source && menu.id === note.id;
+    const menuItem =
+      "block w-full rounded px-2 py-1.5 text-left hover:bg-stone-200 dark:hover:bg-warmblack-hover";
     return (
       <li
         key={`${source}:${note.id}`}
         className="group relative"
-        draggable={draggable}
-        onDragStart={draggable ? (e) => onNoteDragStart(e, note.id) : undefined}
+        draggable
+        onDragStart={(e) => onNoteDragStart(e, source, note.id)}
+        onDragEnd={onNoteDragEnd}
       >
         <button
           type="button"
-          onClick={() => {
-            setActive({ source, id: note.id });
-            setSidebarOpen(false);
+          // Shift-click selects a range; stop the browser from also selecting text in the sidebar.
+          onMouseDown={(e) => {
+            if (e.shiftKey) e.preventDefault();
           }}
+          onClick={(e) => onNoteClick(e, source, note.id)}
+          aria-pressed={isSelected}
           className={[
             "w-full rounded-md px-3 py-2 text-left",
-            isActive ? "bg-stone-200 dark:bg-warmblack-hover" : "hover:bg-stone-200/60 dark:hover:bg-warmblack-hover/60",
+            isSelected
+              ? "bg-amber-100 ring-1 ring-amber-400 dark:bg-amber-900/30"
+              : isActive
+                ? "bg-stone-200 dark:bg-warmblack-hover"
+                : "hover:bg-stone-200/60 dark:hover:bg-warmblack-hover/60",
           ].join(" ")}
         >
-          <span className="block truncate pr-12 text-sm font-medium">{note.title || "Untitled"}</span>
-          <span className="block text-xs text-stone-500">{formatDate(note.updatedAt)}</span>
+          <span className="block truncate pr-20 text-sm font-medium">{note.title || "Untitled"}</span>
+          <span className="block truncate text-xs text-stone-500">
+            {formatDate(note.updatedAt)}
+            {note.folder ? ` · ${note.folder}` : ""}
+          </span>
         </button>
-        {draggable && (
+        <button
+          type="button"
+          onClick={() => setMenu(menuOpen ? null : { source, id: note.id })}
+          aria-label={`Pin, folder and more for ${label}`}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          title="Pin or folder"
+          data-note-menu-button
+          className={[
+            "absolute right-14 top-2 rounded px-1.5 text-stone-400 hover:bg-stone-300 hover:text-stone-700 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-warmblack-edge",
+            menuOpen ? "opacity-100" : "opacity-0",
+          ].join(" ")}
+        >
+          ⋯
+        </button>
+        {source === "local" && user && (
           <button
             type="button"
             onClick={() => void moveToAccount(note.id)}
             aria-label={`Move ${label} to my account`}
             title="Move to my account"
+            className="absolute right-8 top-2 rounded px-1.5 text-stone-400 opacity-0 hover:bg-stone-300 hover:text-amber-700 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-warmblack-edge"
+          >
+            ↓
+          </button>
+        )}
+        {source === "cloud" && (
+          <button
+            type="button"
+            onClick={() => void moveToDevice(note.id)}
+            aria-label={`Move ${label} to this device`}
+            title="Move to this device (only on this device afterwards)"
             className="absolute right-8 top-2 rounded px-1.5 text-stone-400 opacity-0 hover:bg-stone-300 hover:text-amber-700 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-warmblack-edge"
           >
             ↑
@@ -385,11 +649,125 @@ export default function Notepad() {
         >
           ✕
         </button>
+
+        {menuOpen && (
+          <div
+            role="menu"
+            data-note-menu
+            className="absolute right-2 top-9 z-30 w-48 rounded-lg border border-stone-300 bg-stone-50 p-1 text-sm shadow-lg dark:border-warmblack-edge dark:bg-warmblack"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className={menuItem}
+              onClick={() => {
+                patchNote(source, note.id, { pinned: !note.pinned });
+                setMenu(null);
+              }}
+            >
+              {note.pinned ? "Unpin" : "Pin to top"}
+            </button>
+            <p className="px-2 pb-1 pt-2 text-xs text-stone-500">Folder</p>
+            {folders.map((name) => (
+              <button
+                key={name}
+                type="button"
+                role="menuitem"
+                className={menuItem}
+                onClick={() => {
+                  patchNote(source, note.id, { folder: name });
+                  setMenu(null);
+                }}
+              >
+                {name}
+                {note.folder === name ? " ✓" : ""}
+              </button>
+            ))}
+            <button
+              type="button"
+              role="menuitem"
+              className={menuItem}
+              onClick={() => {
+                setMenu(null);
+                setFolderFor({ source, id: note.id });
+              }}
+            >
+              New folder…
+            </button>
+            {note.folder && (
+              <button
+                type="button"
+                role="menuitem"
+                className={menuItem}
+                onClick={() => {
+                  patchNote(source, note.id, { folder: "" });
+                  setMenu(null);
+                }}
+              >
+                Remove from folder
+              </button>
+            )}
+          </div>
+        )}
       </li>
     );
   };
 
-  const sectionHeading = "px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-stone-500";
+  /** One list of notes, split into Pinned, one group per folder, and the rest. */
+  const renderGroups = (list: Note[], source: Source, folders: string[]) => {
+    const groups = groupNotes(list);
+    // Headings (and so collapsing) only exist when the list is split into groups.
+    const headed = groups.pinned.length > 0 || groups.folders.length > 0;
+    const group = (collapseName: string, title: string, target: string, notes: Note[]) => {
+      const collapseKey = `${source}|${collapseName}`;
+      const isCollapsed = headed && collapsedGroups.includes(collapseKey);
+      const dropping = dropKey === `${source}|${target}`;
+      return (
+        <div
+          key={collapseKey}
+          className={["rounded-md pt-2 transition-colors", dropping ? "bg-amber-100 ring-2 ring-amber-400 dark:bg-amber-900/30" : ""].join(" ")}
+          {...groupDrop(source, target)}
+        >
+          {headed && (
+            <h3 className={sectionHeading}>
+              <button
+                type="button"
+                aria-expanded={!isCollapsed}
+                onClick={() => toggleCollapsed(collapseKey)}
+                className="flex w-full items-center gap-1 rounded text-left hover:text-stone-700 dark:hover:text-stone-300"
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden
+                  className={["w-4 flex-none text-stone-600 transition-transform dark:text-stone-300", isCollapsed ? "" : "rotate-90"].join(" ")}
+                >
+                  <path d="M9 6l6 6-6 6" />
+                </svg>
+                <span className="min-w-0 flex-1 truncate">{title}</span>
+              </button>
+            </h3>
+          )}
+          {!isCollapsed && <ul className="space-y-0.5">{notes.map((n) => renderItem(n, source, folders))}</ul>}
+        </div>
+      );
+    };
+    return (
+      <>
+        {groups.pinned.length > 0 && group("pinned", "Pinned", PINNED_TARGET, groups.pinned)}
+        {groups.folders.map((f) => group(`folder:${f.name}`, f.name, f.name, f.notes))}
+        {groups.unfiled.length > 0 && group("unfiled", "Notes", "", groups.unfiled)}
+      </>
+    );
+  };
+
+  const sectionHeading = "px-2 pb-1 text-xs font-medium text-stone-500";
 
   if (!ready) {
     return <div className="h-screen" aria-busy="true" />;
@@ -433,28 +811,48 @@ export default function Notepad() {
             />
           </div>
 
+          {selected.length > 0 && (
+            <div
+              role="status"
+              className="mx-3 mb-2 flex items-center justify-between gap-2 rounded-md bg-amber-100 px-3 py-1.5 text-sm dark:bg-amber-900/30"
+            >
+              <span>{selected.length} selected. Drag them onto a folder.</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelected([]);
+                  setAnchorKey(null);
+                }}
+                className="text-stone-700 underline hover:text-stone-900 dark:text-stone-200"
+              >
+                Clear
+              </button>
+            </div>
+          )}
+
           <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-3" aria-label="Notes">
             {user ? (
               <>
-                <div className="pt-1">
+                <div
+                  className={["rounded-md pt-1 transition-colors", dropKey === "device" ? "bg-amber-100 ring-2 ring-amber-400 dark:bg-amber-900/30" : ""].join(" ")}
+                  {...sectionDrop("device")}
+                >
                   <h2 className={sectionHeading}>On this device</h2>
                   {localList.length === 0 ? (
                     <p className="px-2 py-2 text-sm text-stone-500">
                       {query ? `No notes match “${query}”.` : "No notes on this device."}
                     </p>
                   ) : (
-                    <ul className="space-y-0.5">{localList.map((n) => renderItem(n, "local"))}</ul>
+                    renderGroups(localList, "local", folderNames(notes))
                   )}
                 </div>
 
                 <section
                   aria-label="My account notes"
-                  onDragOver={onAccountDragOver}
-                  onDragLeave={onAccountDragLeave}
-                  onDrop={onAccountDrop}
+                  {...sectionDrop("account")}
                   className={[
                     "mt-3 rounded-md p-1 transition-colors",
-                    dropActive ? "bg-amber-100 ring-2 ring-amber-400 dark:bg-amber-900/30" : "",
+                    dropKey === "account" ? "bg-amber-100 ring-2 ring-amber-400 dark:bg-amber-900/30" : "",
                   ].join(" ")}
                 >
                   <h2 className={sectionHeading}>My account</h2>
@@ -465,7 +863,7 @@ export default function Notepad() {
                       {query ? `No notes match “${query}”.` : "Drag notes here to save them to your account."}
                     </p>
                   ) : (
-                    <ul className="space-y-0.5">{cloudList.map((n) => renderItem(n, "cloud"))}</ul>
+                    renderGroups(cloudList, "cloud", folderNames(cloudNotes))
                   )}
                 </section>
               </>
@@ -474,7 +872,7 @@ export default function Notepad() {
                 {query ? `No notes match “${query}”.` : "No notes yet."}
               </p>
             ) : (
-              <ul className="space-y-0.5">{localList.map((n) => renderItem(n, "local"))}</ul>
+              renderGroups(localList, "local", folderNames(notes))
             )}
           </nav>
 
@@ -510,6 +908,23 @@ export default function Notepad() {
           </button>
           <span className="truncate text-sm text-stone-500">{current?.note.title || "Untitled"}</span>
         </div>
+
+        <PromptDialog
+          open={folderFor !== null}
+          title="New folder"
+          label="Folder name"
+          placeholder="Work, Recipes, …"
+          maxLength={MAX_FOLDER_LENGTH}
+          submitLabel="Create folder"
+          onSubmit={(value) => {
+            const name = value.trim();
+            if (!name) return "Enter a folder name.";
+            if (folderFor) patchNote(folderFor.source, folderFor.id, { folder: name.slice(0, MAX_FOLDER_LENGTH) });
+            setFolderFor(null);
+            return null;
+          }}
+          onClose={() => setFolderFor(null)}
+        />
 
         {current && (
           <div className="flex min-h-0 flex-1 flex-col">

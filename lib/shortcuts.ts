@@ -8,7 +8,11 @@
 export const SHORTCUTS = {
   bold: "Mod-b",
   italic: "Mod-i",
+  underline: "Mod-u",
+  link: "Mod-k",
   strike: "Mod-Shift-s",
+  subscript: "Mod-,",
+  superscript: "Mod-.",
   heading1: "Mod-Alt-1",
   heading2: "Mod-Alt-2",
   bulletList: "Mod-Shift-8",
@@ -16,7 +20,11 @@ export const SHORTCUTS = {
   checklist: "Mod-Shift-9",
   quote: "Mod-Shift-b",
   codeBlock: "Mod-Alt-c",
+  horizontalRule: "Mod-Alt-d",
   table: "Mod-Alt-t",
+  alignLeft: "Mod-Alt-l",
+  alignCenter: "Mod-Alt-e",
+  alignRight: "Mod-Alt-r",
   undo: "Mod-z",
   redo: "Mod-Shift-z",
 } as const;
