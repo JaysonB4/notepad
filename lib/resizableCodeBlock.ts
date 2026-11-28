@@ -30,6 +30,28 @@ export const ResizableCodeBlock = CodeBlock.extend({
     };
   },
 
+  addKeyboardShortcuts() {
+    const parent = this.parent?.() ?? {};
+    return {
+      ...parent,
+      // Enter keeps the indentation of the line it is on, as code editors do.
+      Enter: (props) => {
+        const { state } = props.editor;
+        const { $from, empty } = state.selection;
+        if (empty && $from.parent.type.name === "codeBlock") {
+          const before = $from.parent.textBetween(0, $from.parentOffset, "\n");
+          const line = before.slice(before.lastIndexOf("\n") + 1);
+          const indent = /^[ \t]*/.exec(line)?.[0] ?? "";
+          if (indent) {
+            props.editor.view.dispatch(state.tr.insertText("\n" + indent).scrollIntoView());
+            return true;
+          }
+        }
+        return parent.Enter ? parent.Enter(props) : false;
+      },
+    };
+  },
+
   addNodeView() {
     return ({ node, getPos, editor }) => {
       let current: ProseMirrorNode = node;

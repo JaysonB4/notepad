@@ -143,7 +143,7 @@ body {
   --selection: rgba(232, 178, 92, 0.35);
   --link: #8ab4ff;
   --check: #e3ab4f;
-  --table-line: #b89460;
+  --table-line: rgba(239, 233, 220, 0.42);
   --edge-shadow: rgba(0, 0, 0, 0.5);
   --well-bg: rgba(0, 0, 0, 0.26);
   --well-shadow: rgba(0, 0, 0, 0.65);

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
+import { CheckIcon, CopyIcon, ExternalLinkIcon, PencilIcon, UnlinkIcon } from "./icons";
 
 type Hover = { href: string; pos: number; left: number; top: number };
 
@@ -60,8 +61,8 @@ export default function LinkPopover({
 
   if (!hover) return null;
 
-  const button =
-    "rounded px-2 py-1 text-sm text-stone-700 hover:bg-stone-200 dark:text-stone-200 dark:hover:bg-warmblack-hover";
+  const iconButton =
+    "inline-flex h-7 w-7 items-center justify-center rounded text-stone-700 hover:bg-stone-200 dark:text-stone-200 dark:hover:bg-warmblack-hover";
   // Keep the menu on screen when the link is near the right-hand edge.
   const left = Math.max(8, Math.min(hover.left, window.innerWidth - 300));
 
@@ -80,7 +81,22 @@ export default function LinkPopover({
       <button
         type="button"
         role="menuitem"
-        className={button}
+        aria-label="Open Link"
+        title="Open Link"
+        className={iconButton}
+        onClick={() => {
+          window.open(hover.href, "_blank", "noopener,noreferrer");
+          setHover(null);
+        }}
+      >
+        <ExternalLinkIcon />
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        aria-label={copied ? "Copied" : "Copy Link"}
+        title={copied ? "Copied" : "Copy Link"}
+        className={iconButton}
         onClick={() => {
           navigator.clipboard
             ?.writeText(hover.href)
@@ -88,29 +104,33 @@ export default function LinkPopover({
             .catch(() => {});
         }}
       >
-        {copied ? "Copied" : "Copy"}
+        {copied ? <CheckIcon /> : <CopyIcon />}
       </button>
       <button
         type="button"
         role="menuitem"
-        className={button}
+        aria-label="Edit Link"
+        title="Edit Link"
+        className={iconButton}
         onClick={() => {
           onEdit(hover.href, hover.pos);
           setHover(null);
         }}
       >
-        Edit
+        <PencilIcon />
       </button>
       <button
         type="button"
         role="menuitem"
-        className={`${button} text-red-700 dark:text-red-300`}
+        aria-label="Remove Link"
+        title="Remove Link"
+        className={`${iconButton} text-red-700 dark:text-red-300`}
         onClick={() => {
           editor.chain().focus().setTextSelection(hover.pos).extendMarkRange("link").unsetLink().run();
           setHover(null);
         }}
       >
-        Remove
+        <UnlinkIcon />
       </button>
     </div>
   );

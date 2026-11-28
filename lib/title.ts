@@ -35,3 +35,10 @@ export function titleFromContent(doc: JSONContent | null | undefined): string {
   visit(doc);
   return title.slice(0, 80);
 }
+
+/** A note title shortened for a dialog: at most `max` characters, ending in "…" when it is cut. */
+export function shortenTitle(title: string, max = 25): string {
+  const t = title.trim();
+  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+}
+

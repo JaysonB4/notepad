@@ -164,13 +164,13 @@ export default function Toolbar({ editor, tableOpen, onTableOpen, onTableClose, 
       <Group>
         <ToolbarButton
           label={<BulletListIcon />}
-          title={tip("Bullet list", SHORTCUTS.bulletList)}
+          title={tip("Bullet List", SHORTCUTS.bulletList)}
           active={editor.isActive("bulletList")}
           onClick={() => chain().toggleBulletList().run()}
         />
         <ToolbarButton
           label={<NumberedListIcon />}
-          title={tip("Numbered list", SHORTCUTS.orderedList)}
+          title={tip("Numbered List", SHORTCUTS.orderedList)}
           active={editor.isActive("orderedList")}
           onClick={() => chain().toggleOrderedList().run()}
         />
@@ -191,13 +191,13 @@ export default function Toolbar({ editor, tableOpen, onTableOpen, onTableClose, 
         />
         <ToolbarButton
           label={<CodeIcon />}
-          title={tip("Code block", SHORTCUTS.codeBlock)}
+          title={tip("Code Block", SHORTCUTS.codeBlock)}
           active={editor.isActive("codeBlock")}
           onClick={() => chain().toggleCodeBlock().run()}
         />
         <ToolbarButton
           label={<HorizontalRuleIcon />}
-          title={tip("Horizontal rule", SHORTCUTS.horizontalRule)}
+          title={tip("Horizontal Rule", SHORTCUTS.horizontalRule)}
           onClick={() => chain().setHorizontalRule().run()}
         />
       </Group>
@@ -220,7 +220,7 @@ export default function Toolbar({ editor, tableOpen, onTableOpen, onTableClose, 
         <div className="relative">
           <ToolbarButton
             label={<TableIcon />}
-            title={tip("Insert table", SHORTCUTS.table)}
+            title={tip("Insert Table", SHORTCUTS.table)}
             active={tableOpen}
             onClick={onTableOpen}
           />

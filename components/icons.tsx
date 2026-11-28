@@ -17,7 +17,9 @@ const svgProps = {
 export function BoldIcon() {
   return (
     <svg {...svgProps}>
+      <g transform="translate(0 0.2)">
       <path d="M6.5 4.5h6.5a3.5 3.5 0 0 1 0 7H6.5zM6.5 11.5h7.5a3.8 3.8 0 0 1 0 7.6H6.5z" strokeWidth={3.2} />
+      </g>
     </svg>
   );
 }
@@ -45,28 +47,30 @@ export function UnderlineIcon() {
 export function StrikethroughIcon() {
   return (
     <svg {...svgProps}>
+      <g transform="translate(0 0.9)">
       <path d="M16.5 7.5c0-2-1.9-3-4.5-3s-4.5 1.1-4.5 3c0 4.5 9 2.5 9 7 0 2-1.9 3.2-4.5 3.2s-4.5-1.2-4.5-3.2" />
       <path d="M4 12h16" />
+      </g>
     </svg>
   );
 }
 
-/** A small "x" with a lowered "2": subscript. */
+/** A small "x" with a lowered "2": subscript. The x is centred on the icon's middle line. */
 export function SubscriptIcon() {
   return (
     <svg {...svgProps}>
-      <path d="M3 5l6.5 7M9.5 5 3 12" />
-      <path d="M15 13.6a1.6 1.6 0 0 1 3.2 0c0 1.1-3.2 2-3.2 4.2h3.4" />
+      <path d="M3 8.5l6.5 7M9.5 8.5 3 15.5" />
+      <path d="M15 16.6a1.6 1.6 0 0 1 3.2 0c0 1.1-3.2 2-3.2 4.2h3.4" />
     </svg>
   );
 }
 
-/** A small "x" with a raised "2": superscript. */
+/** A small "x" with a raised "2": superscript. The x is centred on the icon's middle line. */
 export function SuperscriptIcon() {
   return (
     <svg {...svgProps}>
-      <path d="M3 12l6.5 7M9.5 12 3 19" />
-      <path d="M15 6.4a1.6 1.6 0 0 1 3.2 0c0 1.1-3.2 2-3.2 4.2h3.4" />
+      <path d="M3 8.5l6.5 7M9.5 8.5 3 15.5" />
+      <path d="M15 4.4a1.6 1.6 0 0 1 3.2 0c0 1.1-3.2 2-3.2 4.2h3.4" />
     </svg>
   );
 }
@@ -105,10 +109,12 @@ export function BulletListIcon() {
 export function NumberedListIcon() {
   return (
     <svg {...svgProps}>
+      <g transform="translate(0 0.5)">
       <path d="M3.5 3.5 4.6 2.5v5" strokeWidth={1.8} />
       <path d="M3.3 10.6a1.1 1.1 0 0 1 2.2 0c0 .9-2.2 1.5-2.2 3.4h2.3" strokeWidth={1.8} />
       <path d="M3.3 17.2a1.1 1.1 0 0 1 2.1.1 1.1 1.1 0 0 1-1 1.1 1.2 1.2 0 0 1 1.1 1.2 1.2 1.2 0 0 1-2.3.1" strokeWidth={1.8} />
       <path d="M9 5h12M9 12h12M9 19h12" />
+      </g>
     </svg>
   );
 }
@@ -220,3 +226,62 @@ export function AlignRightIcon() {
     </svg>
   );
 }
+
+/** A trash can with a lid: delete. */
+export function TrashIcon() {
+  return (
+    <svg {...svgProps}>
+      <path d="M3.5 6.5h17M9 6.5V4.5h6v2M5.5 6.5l1 13.5h11l1-13.5M10 10.5v6M14 10.5v6" />
+    </svg>
+  );
+}
+
+/** A box with an arrow leaving it: open in a new tab. */
+export function ExternalLinkIcon() {
+  return (
+    <svg {...svgProps}>
+      <path d="M14 4h6v6M20 4 10 14" />
+      <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+    </svg>
+  );
+}
+
+/** Two overlapping sheets: copy. */
+export function CopyIcon() {
+  return (
+    <svg {...svgProps}>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+    </svg>
+  );
+}
+
+/** A pencil: edit. */
+export function PencilIcon() {
+  return (
+    <svg {...svgProps}>
+      <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+      <path d="M13.5 6.5l4 4" />
+    </svg>
+  );
+}
+
+/** A broken chain: remove the link. */
+export function UnlinkIcon() {
+  return (
+    <svg {...svgProps}>
+      <path d="M18.8 13.4l1.6-1.6a4.5 4.5 0 0 0-6.4-6.4l-1.6 1.6M5.2 10.6l-1.6 1.6a4.5 4.5 0 0 0 6.4 6.4l1.6-1.6" />
+      <path d="M3 3l18 18" />
+    </svg>
+  );
+}
+
+/** A tick: done. */
+export function CheckIcon() {
+  return (
+    <svg {...svgProps}>
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+

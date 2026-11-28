@@ -185,7 +185,7 @@ export default function TableControls({
           <button
             type="button"
             aria-label="Add column"
-            title="Add column"
+            title="Add Column"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => runFromLastCell(box, "addColumnAfter")}
             className={[buttonBase, visibility(box.key)].join(" ")}
@@ -196,7 +196,7 @@ export default function TableControls({
           <button
             type="button"
             aria-label="Add row"
-            title="Add row"
+            title="Add Row"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => runFromLastCell(box, "addRowAfter")}
             className={[buttonBase, visibility(box.key)].join(" ")}

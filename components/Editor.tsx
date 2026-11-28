@@ -86,6 +86,8 @@ const OpenLinks = Extension.create({
       new Plugin({
         props: {
           handleClick(_view, _pos, event) {
+            // A plain click places the cursor in the link's text. Ctrl/Cmd-click opens the link.
+            if (!(event.ctrlKey || event.metaKey)) return false;
             const target = event.target as HTMLElement | null;
             const href = target?.closest?.("a")?.getAttribute("href");
             if (!href) return false;
@@ -268,12 +270,12 @@ export default function Editor({ initialContent, onChange, status, statusTone }:
 
       <PromptDialog
         open={linkDialog !== null}
-        title={linkDialog?.href ? "Edit link" : "Add link"}
-        label="Web address"
+        title={linkDialog?.href ? "Edit Link" : "Add Link"}
+        label="Web Address"
         initialValue={linkDialog?.href ?? ""}
         placeholder="example.com"
-        submitLabel="Save link"
-        secondaryLabel={linkDialog?.href ? "Remove link" : undefined}
+        submitLabel="Save Link"
+        secondaryLabel={linkDialog?.href ? "Remove Link" : undefined}
         onSecondary={() => {
           const chain = editor.chain().focus();
           if (linkDialog?.pos !== undefined) chain.setTextSelection(linkDialog.pos);

@@ -12,7 +12,7 @@ type Props = {
  * the screen when the sidebar is hidden. Desktop only; phones use the "Notes" button instead.
  */
 export default function SidebarToggle({ collapsed, onClick }: Props) {
-  const label = collapsed ? "Show sidebar" : "Hide sidebar";
+  const label = collapsed ? "Show Sidebar" : "Hide Sidebar";
 
   return (
     <button

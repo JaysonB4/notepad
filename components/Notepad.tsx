@@ -6,6 +6,9 @@ import type { User } from "@supabase/supabase-js";
 import Editor from "./Editor";
 import SidebarToggle from "./SidebarToggle";
 import PromptDialog from "./PromptDialog";
+import ConfirmDialog from "./ConfirmDialog";
+import { shortenTitle } from "@/lib/title";
+import { TrashIcon } from "./icons";
 import { deleteCloudNote, fetchNotes, upsertNote } from "@/lib/cloudNotes";
 import { getSupabase } from "@/lib/supabase";
 import { displayOrder, folderNames, groupNotes, rangeIds, visibleSorted } from "@/lib/notesView";
@@ -87,6 +90,8 @@ export default function Notepad() {
 
   // Account notes waiting to be saved, keyed by id. Only the newest copy of each note is kept.
   const pending = useRef(new Map<string, Note>());
+  // The note waiting for the person to confirm a delete.
+  const [confirmDelete, setConfirmDelete] = useState<{ source: Source; id: string; title: string } | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Load this device's notes after mount (localStorage doesn't exist during server rendering).
@@ -262,12 +267,35 @@ export default function Notepad() {
     }
   };
 
-  const deleteNote = async (source: Source, id: string) => {
+  /** Asks first. The delete itself happens in performDelete once the person confirms. */
+  const deleteNote = (source: Source, id: string) => {
     const list = source === "cloud" ? cloudNotes : notes;
     const note = list.find((n) => n.id === id);
     if (!note) return;
-    const label = note.title ? `“${note.title}”` : "this note";
-    if (!window.confirm(`Delete ${label}? This can't be undone.`)) return;
+    setConfirmDelete({ source, id, title: note.title });
+  };
+
+  /** Removes an account note from the list and the database, putting it back if the delete fails. */
+  const removeCloudNote = async (note: Note) => {
+    const id = note.id;
+    pending.current.delete(id);
+    setCloudNotes((prev) => prev.filter((n) => n.id !== id));
+    if (active?.id === id) setActive(null);
+    const supabase = getSupabase();
+    if (!supabase) return;
+    try {
+      await deleteCloudNote(supabase, id);
+    } catch (err) {
+      // Put it back, since it is still in the account.
+      setCloudNotes((prev) => [note, ...prev]);
+      setStatus({ kind: "error", text: `Couldn't delete “${note.title || "untitled note"}”. ${errorText(err)}` });
+    }
+  };
+
+  const performDelete = async (source: Source, id: string) => {
+    const list = source === "cloud" ? cloudNotes : notes;
+    const note = list.find((n) => n.id === id);
+    if (!note) return;
 
     if (source === "local") {
       const remaining = notes.filter((n) => n.id !== id);
@@ -285,18 +313,13 @@ export default function Notepad() {
       return;
     }
 
-    pending.current.delete(id);
-    setCloudNotes((prev) => prev.filter((n) => n.id !== id));
-    if (active?.id === id) setActive(null);
-    const supabase = getSupabase();
-    if (!supabase) return;
-    try {
-      await deleteCloudNote(supabase, id);
-    } catch (err) {
-      // Put it back, since it is still in the account.
-      setCloudNotes((prev) => [note, ...prev]);
-      setStatus({ kind: "error", text: `Couldn't delete “${note.title || "untitled note"}”. ${errorText(err)}` });
-    }
+    await removeCloudNote(note);
+  };
+
+  /** A blank account note is discarded when the person moves on to another note. */
+  const discardIfBlank = (note: Note) => {
+    if (note.title.trim() || note.text.trim()) return;
+    void removeCloudNote(note);
   };
 
   /** Changes a note's pin or folder. Account notes are saved like any other edit. */
@@ -545,6 +568,7 @@ export default function Notepad() {
     }
     setSelected([]);
     setAnchorKey(null);
+    if (current?.source === "cloud" && current.note.id !== id) discardIfBlank(current.note);
     setActive({ source, id });
     setSidebarOpen(false);
   };
@@ -570,6 +594,8 @@ export default function Notepad() {
     const isSelected = selected.includes(noteKey(source, note.id));
     const label = note.title || "untitled note";
     const menuOpen = menu?.source === source && menu.id === note.id;
+    // The move arrow sits beside the trash can only when the person is signed in.
+    const hasMoveButton = source === "cloud" || (source === "local" && !!user);
     const menuItem =
       "block w-full rounded px-2 py-1.5 text-left hover:bg-stone-200 dark:hover:bg-warmblack-hover";
     return (
@@ -609,11 +635,12 @@ export default function Notepad() {
           aria-label={`Pin, folder and more for ${label}`}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          title="Pin or folder"
+          title="Pin Or Folder"
           data-note-menu-button
           className={[
-            "absolute right-14 top-2 rounded px-1.5 text-stone-400 hover:bg-stone-300 hover:text-stone-700 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-warmblack-edge",
-            menuOpen ? "opacity-100" : "opacity-0",
+            "absolute top-2 rounded px-1.5 text-stone-400 hover:bg-stone-300 hover:text-stone-700 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-warmblack-edge",
+            hasMoveButton ? "right-[74px]" : "right-[42px]",
+          menuOpen ? "opacity-100" : "opacity-0",
           ].join(" ")}
         >
           ⋯
@@ -623,8 +650,8 @@ export default function Notepad() {
             type="button"
             onClick={() => void moveToAccount(note.id)}
             aria-label={`Move ${label} to my account`}
-            title="Move to my account"
-            className="absolute right-8 top-2 rounded px-1.5 text-stone-400 opacity-0 hover:bg-stone-300 hover:text-amber-700 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-warmblack-edge"
+            title="Move To My Account"
+            className="absolute right-[42px] top-2 rounded px-1.5 text-stone-400 opacity-0 hover:bg-stone-300 hover:text-amber-700 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-warmblack-edge"
           >
             ↓
           </button>
@@ -634,20 +661,20 @@ export default function Notepad() {
             type="button"
             onClick={() => void moveToDevice(note.id)}
             aria-label={`Move ${label} to this device`}
-            title="Move to this device (only on this device afterwards)"
-            className="absolute right-8 top-2 rounded px-1.5 text-stone-400 opacity-0 hover:bg-stone-300 hover:text-amber-700 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-warmblack-edge"
+            title="Move Locally To Only On This Device"
+            className="absolute right-[42px] top-2 rounded px-1.5 text-stone-400 opacity-0 hover:bg-stone-300 hover:text-amber-700 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-warmblack-edge"
           >
             ↑
           </button>
         )}
         <button
           type="button"
-          onClick={() => void deleteNote(source, note.id)}
+          onClick={() => deleteNote(source, note.id)}
           aria-label={`Delete ${label}`}
-          title="Delete note"
-          className="absolute right-2 top-2 rounded px-1.5 text-stone-400 opacity-0 hover:bg-stone-300 hover:text-red-600 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-warmblack-edge"
+          title="Delete Note"
+          className="absolute right-2 top-2 rounded px-1.5 py-0.5 text-stone-400 opacity-0 hover:bg-stone-300 hover:text-red-600 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-warmblack-edge"
         >
-          ✕
+          <TrashIcon />
         </button>
 
         {menuOpen && (
@@ -665,7 +692,7 @@ export default function Notepad() {
                 setMenu(null);
               }}
             >
-              {note.pinned ? "Unpin" : "Pin to top"}
+              {note.pinned ? "Unpin" : "Pin To Top"}
             </button>
             <p className="px-2 pb-1 pt-2 text-xs text-stone-500">Folder</p>
             {folders.map((name) => (
@@ -692,7 +719,7 @@ export default function Notepad() {
                 setFolderFor({ source, id: note.id });
               }}
             >
-              New folder…
+              New Folder…
             </button>
             {note.folder && (
               <button
@@ -704,7 +731,7 @@ export default function Notepad() {
                   setMenu(null);
                 }}
               >
-                Remove from folder
+                Remove From Folder
               </button>
             )}
           </div>
@@ -909,13 +936,25 @@ export default function Notepad() {
           <span className="truncate text-sm text-stone-500">{current?.note.title || "Untitled"}</span>
         </div>
 
+        <ConfirmDialog
+          open={confirmDelete !== null}
+          title={confirmDelete?.title.trim() ? `Delete ${shortenTitle(confirmDelete.title)}?` : "Delete this note?"}
+          message="This action can't be undone."
+          confirmLabel="Delete"
+          onConfirm={() => {
+            const target = confirmDelete;
+            setConfirmDelete(null);
+            if (target) void performDelete(target.source, target.id);
+          }}
+          onClose={() => setConfirmDelete(null)}
+        />
         <PromptDialog
           open={folderFor !== null}
-          title="New folder"
-          label="Folder name"
+          title="New Folder"
+          label="Folder Name"
           placeholder="Work, Recipes, …"
           maxLength={MAX_FOLDER_LENGTH}
-          submitLabel="Create folder"
+          submitLabel="Create Folder"
           onSubmit={(value) => {
             const name = value.trim();
             if (!name) return "Enter a folder name.";

@@ -71,8 +71,8 @@ export default function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      aria-label={`Switch to ${next} mode`}
-      title={`Switch to ${next} mode`}
+      aria-label={`Switch To ${next === "dark" ? "Dark" : "Light"} Mode`}
+      title={`Switch To ${next === "dark" ? "Dark" : "Light"} Mode`}
       className="emboss flex h-8 items-center gap-1.5 px-3 text-sm"
     >
       {/* The icon and label show the mode you're in now; clicking switches to the other one. */}
